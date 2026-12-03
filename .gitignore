@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.private/
+config.local.json
+*.sqlite*
+*.xlsx
+*.jsonl
+build/
+dist/
+*.jar
+*.dex

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Douyin Radar · 抖音商城雷达"
+  short_description: "用安卓真机跟踪店铺新品与销量变化，复查破百商品并同步飞书表格"
+  default_prompt: "用 $douyin-radar 更新店铺新品和销量，并把结果同步到指定飞书表格。"
