@@ -516,10 +516,9 @@ def main():
                 if a.apply:
                     prioritize(cli, cli.tables()[meta["sheet_id"]])
             else:
-                if a.apply and not (
-                    data["coverage"] and data["coverage"][-1]["bottom"]
-                ):
-                    print("此批次尚未确认到底，已保留现有潜力表")
+                if not (data["coverage"] and data["coverage"][-1]["bottom"]):
+                    action = "已保留" if a.apply else "将保留"
+                    print(f"此批次尚未确认到底，{action}现有潜力表")
                     continue
                 run_watch(cli, meta, data[key], folder(shop), a.apply)
     if data["pending"]:

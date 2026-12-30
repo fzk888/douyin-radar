@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from capture import cards, scan
-from feishu import letter, run_details, value
+from feishu import letter, main as feishu_main, run_details, value
 from ledger import DETAIL, count, observations, summarize
 from report import excel
 
@@ -170,6 +170,77 @@ class Tests(unittest.TestCase):
             self.assertEqual(s["I2"].data_type, "s")
             self.assertEqual(s["H2"].hyperlink.target, row["商品链接"])
             w.close()
+
+    def test_watch_sync_requires_complete_latest_scan_in_preview_and_apply(self):
+        detail = [{"商品名称": "示例壳"}]
+        watch = [{"商品名称": "示例潜力款"}]
+        tables = {
+            "detail-id": {"sheet_id": "detail-id", "sheet_name": "明细"},
+            "watch-id": {"sheet_id": "watch-id", "sheet_name": "潜力"},
+        }
+        cases = [
+            ("missing", [], False),
+            ("partial", [{"bottom": False}], False),
+            ("latest partial", [{"bottom": True}, {"bottom": False}], False),
+            ("complete", [{"bottom": True}], True),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            config.write_text(
+                json.dumps({
+                    "shop": SHOP,
+                    "spreadsheet_token": "fixture-only",
+                    "detail": {"id": "detail-id", "name": "明细"},
+                    "watch": {"id": "watch-id", "name": "潜力"},
+                }),
+                encoding="utf-8",
+            )
+            for name, coverage, complete in cases:
+                for apply in (False, True):
+                    for only in ("both", "watch", "detail"):
+                        with self.subTest(name=name, apply=apply, only=only):
+                            args = [
+                                "feishu.py", "--config", str(config),
+                                "--date", "2026-01-04", "--only", only,
+                            ]
+                            if apply:
+                                args.append("--apply")
+                            output = io.StringIO()
+                            data = dict(
+                                detail=detail, watch=watch, pending=[], coverage=coverage
+                            )
+                            with (
+                                patch("sys.argv", args),
+                                patch("report.build", return_value=data),
+                                patch("ledger.folder", return_value=Path(tmp)),
+                                patch("feishu.Client") as client,
+                                patch("feishu.run_details") as details,
+                                patch("feishu.prioritize") as prioritize,
+                                patch("feishu.run_watch") as refresh,
+                                redirect_stdout(output),
+                            ):
+                                cli = client.return_value
+                                cli.tables.return_value = tables
+                                feishu_main()
+                                if only in ("both", "detail"):
+                                    details.assert_called_once_with(
+                                        cli, tables["detail-id"], detail, apply
+                                    )
+                                    self.assertEqual(prioritize.call_count, int(apply))
+                                else:
+                                    details.assert_not_called()
+                                    prioritize.assert_not_called()
+                                if complete and only in ("both", "watch"):
+                                    refresh.assert_called_once_with(
+                                        cli, tables["watch-id"], watch, Path(tmp), apply
+                                    )
+                                else:
+                                    refresh.assert_not_called()
+                                if not complete and only in ("both", "watch"):
+                                    action = "已保留" if apply else "将保留"
+                                    self.assertIn(f"{action}现有潜力表", output.getvalue())
+                                else:
+                                    self.assertNotIn("保留现有潜力表", output.getvalue())
 
     def test_sync_replay_and_column_mapping(self):
         class Sheets:
